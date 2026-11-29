@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}</style>
+</head>
+<body>
+<title>Food Expense Tracker</title>
+<style>
+/* Layout: header, totals, add form, filtered history in one column */
+:root{--bg:#f4f8f6;--card:#fff;--fg:#14302a;--muted:#546a64;--line:#cfded8;--accent:#0f6b52;--on:#fff;--daily:#0f6b52;--extra:#8a4b00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1b18;--card:#172823;--fg:#e6f1ed;--muted:#9fb8b0;--line:#2d463f;--accent:#58c9a6;--on:#08211a;--daily:#58c9a6;--extra:#f0b45a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1b18;--card:#172823;--fg:#e6f1ed;--muted:#9fb8b0;--line:#2d463f;--accent:#58c9a6;--on:#08211a;--daily:#58c9a6;--extra:#f0b45a;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:660px;margin:auto;padding-block:28px;padding-left:16px;padding-right:16px;display:grid;gap:18px}
+h1,h2,p{margin:0}h1{font-size:1.7rem}h2{font-size:1.15rem}
+.muted{color:var(--muted);font-size:.9rem}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box,form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.box b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:grid;gap:4px;font-size:.9rem;min-width:0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:9px;width:100%;min-width:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wide{grid-column:1/-1}
+.primary{background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+li button{width:auto;padding:4px 10px;cursor:pointer;font-size:.85rem}
+.Daily{color:var(--daily)}.Extra{color:var(--extra)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:9px 4px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+td small{display:block;color:var(--muted);font-size:.85rem}
+</style>
+<main class="wrap">
+ <header><h1>Food Expense Tracker</h1><p class="muted">Your entries are saved only in this browser.</p></header>
+ <form id="form">
+  <label>Meal type<select id="type"><option value="Daily">Daily Meal</option><option value="Extra">Extra Meal</option></select></label>
+  <label>Total cost (৳)<input id="cost" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+  <label>How many meals<input id="qty" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" required></label>
+  <label>Date<input id="date" type="date" required></label>
+  <label class="wide">Food (optional)<input id="name" maxlength="80" placeholder="e.g. Lunch"></label>
+  <button class="primary wide">Add expense</button>
+  <p id="msg" class="muted wide" role="status"></p>
+ </form>
+ <label>Show month<input id="month" type="month"></label>
+ <section class="totals" aria-live="polite">
+  <div class="box">Daily Meal<b class="Daily" id="tDaily"></b></div>
+  <div class="box">Extra Meal<b class="Extra" id="tExtra"></b></div>
+  <div class="box">Month total<b id="tAll"></b></div>
+  <div class="box">Spent today<b id="tToday"></b></div>
+ </section>
+ <section><h2>Date-wise Meals</h2><div class="scroll"><table><thead><tr><th>Date and day</th><th>Daily meals</th><th>Extra meals</th><th>Cost</th></tr></thead><tbody id="days"></tbody></table></div></section>
+ <section><h2>History</h2><ul id="list"></ul></section>
+</main>
+<script>
+const KEY='food-expenses-v1',$=id=>document.getElementById(id);
+const now=new Date(),today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+let items=[],pending=null;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))items=s}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items));return true}catch(e){return false}}
+const money=p=>'৳'+(p/100).toLocaleString('en-IN',{maximumFractionDigits:2});
+const sum=a=>a.reduce((t,x)=>t+x.paisa,0);
+const qty=x=>x.qty||1;
+const dayName=d=>new Date(d+'T00:00:00').toLocaleDateString('en-GB',{weekday:'long'});
+function renderDays(rows){
+ const cell=(tag,text)=>{const c=document.createElement(tag);c.textContent=text;return c};
+ const dates=[...new Set(rows.map(x=>x.date))];
+ $('days').replaceChildren(...dates.map(date=>{
+  const day=rows.filter(x=>x.date===date),tr=document.createElement('tr'),first=cell('td',date);
+  first.append(cell('small',dayName(date)));
+  const count=t=>day.filter(x=>x.type===t).reduce((n,x)=>n+qty(x),0);
+  tr.append(first,cell('td',count('Daily')),cell('td',count('Extra')),cell('td',money(sum(day))));return tr}));
+ if(!dates.length){const tr=document.createElement('tr'),c=cell('td','No meals for this month.');c.colSpan=4;tr.append(c);$('days').append(tr)}
+}
+function render(){
+ const m=$('month').value,rows=items.filter(x=>x.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date));
+ for(const t of ['Daily','Extra'])$('t'+t).textContent=money(sum(rows.filter(x=>x.type===t)));
+ $('tAll').textContent=money(sum(rows));
+ $('tToday').textContent=money(sum(items.filter(x=>x.date===today)));
+ renderDays(rows);
+ $('list').replaceChildren(...rows.map(x=>{
+  const li=document.createElement('li'),d=document.createElement('div'),a=document.createElement('strong'),s=document.createElement('p'),v=document.createElement('b'),btn=document.createElement('button');
+  a.textContent=x.type+' Meal';a.className=x.type;s.className='muted';s.textContent=[x.date,dayName(x.date),'Meals: '+qty(x),x.name].filter(Boolean).join(', ');
+  d.append(a,s);v.textContent=money(x.paisa);btn.textContent=pending===x.id?'Confirm delete':'Delete';
+  btn.onclick=()=>{if(pending!==x.id){pending=x.id;render();return}items=items.filter(y=>y.id!==x.id);pending=null;if(!save())$('msg').textContent='This browser could not save the change.';render()};
+  li.append(d,v,btn);return li}));
+ if(!rows.length){const li=document.createElement('li');li.textContent='No expenses for this month. Add one above.';$('list').append(li)}
+}
+$('form').onsubmit=e=>{e.preventDefault();const paisa=Math.round($('cost').value*100);if(!(paisa>0))return;
+ items.push({id:Date.now()+'-'+Math.random(),type:$('type').value,qty:Number($('qty').value),paisa,date:$('date').value,name:$('name').value.trim()});
+ $('msg').textContent=save()?'Expense added.':'Added, but this browser could not save it. It will be lost on reload.';
+ $('month').value=$('date').value.slice(0,7);$('cost').value=$('name').value='';$('qty').value=1;render()};
+$('month').onchange=render;$('date').value=today;$('month').value=today.slice(0,7);render();
+</script>
+</body>
+</html>
